@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Finanças App</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800;900&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'DM Sans',system-ui,sans-serif;}
+  input,select,button{font-family:'DM Sans',system-ui,sans-serif;}
+  ::-webkit-scrollbar{width:5px;height:5px;}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.15);border-radius:4px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
+  .sidebar{transition:left .28s ease;}
+  .nav-btn{transition:all .15s;}
+  .theme-dot{transition:transform .15s;}
+  .card-btn{transition:border-color .2s;}
+  .collapse-arrow{transition:transform .2s;}
+  #toast{position:fixed;top:16px;right:16px;padding:10px 18px;border-radius:10px;font-size:13px;font-weight:700;z-index:2000;box-shadow:0 4px 20px rgba(0,0,0,.4);display:none;color:#fff;}
+  #toast.show{display:block;}
+  #login-screen{position:fixed;inset:0;background:#060d18;display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px;}
+  #login-screen.hidden{display:none;}
+  .login-box{background:#0e1628;border:1px solid #1a2236;border-radius:20px;padding:40px 36px;width:100%;max-width:400px;box-shadow:0 20px 60px rgba(0,0,0,.6);}
+  .login-input{background:#0d1520;border:1px solid #1a2236;border-radius:10px;padding:12px 14px;color:#f1f5f9;font-size:14px;box-sizing:border-box;outline:none;font-family:inherit;width:100%;transition:border-color .2s;}
+  .login-input:focus{border-color:#6366f1;}
+  .login-btn{background:#6366f1;border:none;border-radius:10px;padding:13px 20px;color:#fff;font-weight:700;cursor:pointer;font-size:15px;font-family:inherit;width:100%;transition:background .15s;}
+  .login-btn:hover{background:#818cf8;}
+  .login-link{background:none;border:none;color:#6366f1;cursor:pointer;font-size:13px;font-family:inherit;text-decoration:underline;padding:0;}
+  .login-err{color:#f87171;font-size:12px;margin-top:6px;min-height:16px;}
+  #modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.75);align-items:flex-end;justify-content:center;z-index:1000;display:none;}
+  #modal-overlay.show{display:flex;}
+  #modal-box{border-radius:20px 20px 0 0;padding:28px;width:100%;max-width:480px;max-height:90vh;overflow-y:auto;}
+  #sidebar-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:40;display:none;}
+  #sidebar-overlay.show{display:block;}
+  /* color picker swatch */
+  .color-swatch{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer;transition:transform .15s,border-color .15s;}
+  .color-swatch:hover{transform:scale(1.15);}
+  .color-swatch.active{border-color:#fff;transform:scale(1.15);}
+  input[type=color]{width:28px;height:28px;border-radius:50%;border:none;padding:0;cursor:pointer;background:none;}
+</style>
+</head>
+<body>
+
+<div id="login-screen" class="hidden">
+</div>
+
+<div id="app" style="display:flex;height:100vh;overflow:hidden;"></div>
+<div id="toast"></div>
+<div id="modal-overlay"><div id="modal-box"></div></div>
+<div id="sidebar-overlay" onclick="closeSidebarOverlay()"></div>
+
+<script>
+// ══════════════════════ LOGIN / AUTH ════════════════════════
+function showCadastro(){document.getElementById('login-panel').style.display='none';document.getElementById('cadastro-panel').style.display='block';document.getElementById('cad-err').textContent='';}
+function showLogin(){document.getElementById('cadastro-panel').style.display='none';document.getElementById('login-panel').style.display='block';document.getElementById('lg-err').textContent='';}
+function doLogin(){
+  const user=document.getElementById('lg-user').value.trim();
+  const senha=document.getElementById('lg-senha').value;
+  const u=users.find(x=>x.usuario===user&&x.senha===senha);
+  if(!u){document.getElementById('lg-err').textContent='Usuário ou senha incorretos.';return;}
+  userAtual=u;state.nome=u.nome;state.foto=u.foto||null;
+  document.getElementById('login-screen').classList.add('hidden');render();
+}
+function doCadastro(){
+  const nome=document.getElementById('cad-nome').value.trim();
+  const usuario=document.getElementById('cad-user').value.trim();
+  const senha=document.getElementById('cad-senha').value;
+  const senha2=document.getElementById('cad-senha2').value;
+  const err=document.getElementById('cad-err');
+  if(!nome||!usuario||!senha){err.textContent='Preencha todos os campos.';return;}
+  if(senha.length<4){err.textContent='Senha deve ter no mínimo 4 caracteres.';return;}
+  if(senha!==senha2){err.textContent='As senhas não coincidem.';return;}
+  if(users.find(x=>x.usuario===usuario)){err.textContent='Este usuário já está em uso.';return;}
+  const role=document.getElementById('cad-role').value||'Visualizador';
+  const novo={id:Date.now(),nome,usuario,senha,role,foto:null};
+  users.push(novo);userAtual=novo;state.nome=nome;state.foto=null;
+  document.getElementById('login-screen').classList.add('hidden');
+  showToast('Conta criada! Bem-vindo, '+nome+'!');render();
+}
+function doLogout(){
+  userAtual=null;
+  document.getElementById('login-screen').classList.remove('hidden');
+  document.getElementById('lg-user').value='';
+  document.getElementById('lg-senha').value='';
+  document.getElementById('lg-err').textContent='';
+  showLogin();
+}
+
+// ══════════════════════ DADOS GLOBAIS ════════════════════════
+const MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const CARTOES=["XP","Nubank","Picpay","Pan"];
+const fmt=(v)=>"R$ "+Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2});
+
+const TEMAS={
+  escuro:{id:"escuro",nome:"Escuro",bg:"#060d18",sidebar:"#080f1a",card:"#0e1628",cardAlt:"#0a1120",border:"#1a2236",borderMid:"#131d2e",input:"#0d1520",text:"#f1f5f9",textMuted:"#94a3b8",textDim:"#475569",textDimMid:"#334155",primary:"#6366f1",primaryH:"#818cf8",verde:"#4ade80",vermelho:"#f87171",amarelo:"#f59e0b"},
+  indigo:{id:"indigo",nome:"Índigo",bg:"#0f0c29",sidebar:"#1a1040",card:"#1e1550",cardAlt:"#160f3d",border:"#2d2070",borderMid:"#231860",input:"#1a1040",text:"#e8e0ff",textMuted:"#9b8ec4",textDim:"#6d5fa8",textDimMid:"#4a3d80",primary:"#7c3aed",primaryH:"#a78bfa",verde:"#34d399",vermelho:"#f87171",amarelo:"#fbbf24"},
+  ocean:{id:"ocean",nome:"Oceano",bg:"#020d1a",sidebar:"#041525",card:"#062035",cardAlt:"#041828",border:"#0d3355",borderMid:"#0a2742",input:"#041525",text:"#e0f2fe",textMuted:"#7db9d8",textDim:"#2e6a96",textDimMid:"#1e4d6e",primary:"#0ea5e9",primaryH:"#38bdf8",verde:"#4ade80",vermelho:"#f87171",amarelo:"#fbbf24"},
+  floresta:{id:"floresta",nome:"Floresta",bg:"#050f0a",sidebar:"#071510",card:"#0a1e13",cardAlt:"#07160e",border:"#1a3d28",borderMid:"#132e1e",input:"#071510",text:"#dcfce7",textMuted:"#6ee7a4",textDim:"#2a6b42",textDimMid:"#1a4d30",primary:"#22c55e",primaryH:"#4ade80",verde:"#4ade80",vermelho:"#f87171",amarelo:"#fbbf24"},
+  aurora:{id:"aurora",nome:"Aurora",bg:"#0d0a1a",sidebar:"#120d22",card:"#1a1130",cardAlt:"#130d26",border:"#2e1f50",borderMid:"#231840",input:"#120d22",text:"#f0e6ff",textMuted:"#c084fc",textDim:"#6b3fa8",textDimMid:"#4a2d80",primary:"#a855f7",primaryH:"#c084fc",verde:"#34d399",vermelho:"#f87171",amarelo:"#fbbf24"},
+  claro:{id:"claro",nome:"Claro",bg:"#f1f5f9",sidebar:"#ffffff",card:"#ffffff",cardAlt:"#f8fafc",border:"#e2e8f0",borderMid:"#cbd5e1",input:"#f8fafc",text:"#0f172a",textMuted:"#475569",textDim:"#94a3b8",textDimMid:"#cbd5e1",primary:"#6366f1",primaryH:"#4f46e5",verde:"#16a34a",vermelho:"#dc2626",amarelo:"#d97706"},
+  rosa:{id:"rosa",nome:"Rosa",bg:"#1a0a12",sidebar:"#240d18",card:"#2e1020",cardAlt:"#27101c",border:"#5c1d3a",borderMid:"#47162d",input:"#240d18",text:"#ffe4f0",textMuted:"#f472b6",textDim:"#9d3a6a",textDimMid:"#7a2752",primary:"#ec4899",primaryH:"#f9a8d4",verde:"#34d399",vermelho:"#f87171",amarelo:"#fbbf24"},
+};
+
+const TODAY=new Date();
+const DIAS_SEMANA=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+const todayStr=`${DIAS_SEMANA[TODAY.getDay()]}, ${TODAY.getDate()} de ${MESES[TODAY.getMonth()]} de ${TODAY.getFullYear()}`;
+
+// ── Paleta de cores predefinidas para cartões ──
+const PALETA_CARTAO=[
+  "#f59e0b","#a855f7","#22c55e","#fb923c","#ef4444","#3b82f6",
+  "#ec4899","#14b8a6","#f97316","#8b5cf6","#06b6d4","#84cc16",
+  "#e11d48","#0ea5e9","#d97706","#7c3aed"
+];
+
+// Cores padrão dos cartões (mutável)
+let cartaoCores={XP:"#f59e0b",Nubank:"#a855f7",Picpay:"#22c55e",Pan:"#fb923c"};
+const cartaoEmoji={XP:"💳",Nubank:"💜",Picpay:"💚",Pan:"🟠"};
+const cartaoMap={xp:"XP",nubank:"Nubank",picpay:"Picpay",pan:"Pan"};
+
+const navItems=[
+  {key:"home",icon:"🏠",label:"Home"},
+  {key:"orc",icon:"📊",label:"Orçamento Anual"},
+  {key:"fut",icon:"⏳",label:"Lançamentos Futuros"},
+  {key:"reserva",icon:"🛡️",label:"Reserva de Emergência"},
+  {key:"xp",icon:"💳",label:"XP Card"},
+  {key:"nubank",icon:"💜",label:"Nubank"},
+  {key:"picpay",icon:"💚",label:"Picpay"},
+  {key:"pan",icon:"🟠",label:"Pan Card"},
+  {key:"conf",icon:"⚙️",label:"Configurações"},
+];
+
+// ══════════════════════ ESTADO GLOBAL ════════════════════════
+const makeCartoes=()=>{const c={};CARTOES.forEach(n=>{c[n]={};MESES.forEach(m=>{c[n][m]={limite:"",fechaDia:"",venceDia:"",status:"Aberta",itens:[]};});});return c;};
+const makeMeses=()=>{const m={};MESES.forEach(mes=>{m[mes]={receitas:[],despesas:[],futuros:[],fixos:[]};});return m;};
+const soma=(arr)=>arr.reduce((a,b)=>a+Number(b.valor||0),0);
+
+let state={foto:null,nome:"Gabriel",saldoAtual:1520.27,reserva:{saldo:4016.50,historico:[]},meses:makeMeses(),cartoes:makeCartoes()};
+let tema=TEMAS.escuro;
+let aba="home";
+let mesSel="Maio";
+let sidebarOpen=true;
+let isMobile=window.innerWidth<700;
+let modalState=null;
+let formState={};
+let users=[{id:1,nome:"Gabriel",usuario:"gabriel",role:"Admin",senha:"123456",foto:null}];
+let userAtual={id:1,nome:"Gabriel",usuario:"gabriel",role:"Admin",senha:"123456",foto:null};
+let confAba="tema";
+let sideCollapsed={saldoMeses:false,futuros:false};
+
+// ══════════════════════ HELPERS ════════════════════════════
+const t=()=>tema;
+const getRec=(m)=>soma(state.meses[m]?.receitas||[])+getFutRecebido(m);
+const getDesp=(m)=>soma(state.meses[m]?.despesas||[])+soma(state.meses[m]?.fixos||[])+CARTOES.reduce((acc,c)=>acc+soma(state.cartoes[c]?.[m]?.itens||[]),0);
+const getFut=(m)=>soma((state.meses[m]?.futuros||[]).filter(i=>i.status!=='recebido'));
+const getFutRecebido=(m)=>soma((state.meses[m]?.futuros||[]).filter(i=>i.status==='recebido'));
+const getFatura=(c,m)=>soma(state.cartoes[c]?.[m]?.itens||[]);
+function addRow(mes,tipo,row){state.meses[mes][tipo].push({id:Date.now(),...row});render();}
+function delRow(mes,tipo,id){state.meses[mes][tipo]=state.meses[mes][tipo].filter(r=>r.id!==id);render();}
+function addCartaoItem(c,m,item){state.cartoes[c][m].itens.push({id:Date.now(),...item});render();}
+function delCartaoItem(c,m,id){state.cartoes[c][m].itens=state.cartoes[c][m].itens.filter(i=>i.id!==id);render();}
+function updCartao(c,m,f,v){state.cartoes[c][m][f]=v;render();}
+function showToast(msg){const el=document.getElementById('toast');el.textContent=msg;el.style.background=t().primary;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),3000);}
+const inp=()=>`background:${t().input};border:1px solid ${t().border};border-radius:10px;padding:10px 14px;color:${t().text};font-size:14px;box-sizing:border-box;outline:none;font-family:inherit;width:100%;`;
+const btn_style=(bg,color='#fff')=>`background:${bg};border:none;border-radius:10px;padding:10px 20px;color:${color};font-weight:700;cursor:pointer;font-size:14px;font-family:inherit;`;
+
+// ══════════════════════ CORES DOS CARTÕES ════════════════════
+function setCartaoCor(cartao, cor){
+  cartaoCores[cartao]=cor;
+  render();
+  showToast(`Cor do ${cartao} atualizada!`);
+}
+
+// ══════════════════════ COMPONENTES HTML ══════════════════════
+const STATUS_ORC={
+  'a_pagar':{label:'A Pagar',cor:'#f59e0b'},
+  'pago':{label:'Pago',cor:'#4ade80'},
+  'vencido':{label:'Vencido',cor:'#f87171'},
+};
+function setItemStatus(mes,tipo,id,status){
+  const arr=state.meses[mes]?.[tipo];
+  if(!arr)return;
+  const idx=arr.findIndex(i=>i.id===id);
+  if(idx>-1){arr[idx]={...arr[idx],status};render();}
+}
+function renderTabela(label,cor,itens,tipo,cartaoNome,modalExtra,hideAdd,showStatus){
+  const total=soma(itens);
+  const cols=showStatus?'2fr 1fr 1.2fr 1.3fr 24px 24px':'2fr 1fr 1.4fr 24px 24px';
+  const rows=itens.map((item,idx)=>{
+    const st=showStatus?(item.status||'a_pagar'):null;
+    const stInfo=st?STATUS_ORC[st]:null;
+    const textColor=stInfo?stInfo.cor:t().text;
+    return `
+    <div style="display:grid;grid-template-columns:${cols};padding:8px 14px;align-items:center;background:${idx%2===0?t().cardAlt:t().card};border-bottom:1px solid ${t().borderMid}">
+      <span style="color:${textColor};font-size:13px">${item.desc}</span>
+      <span style="color:${textColor};font-size:12px">${item.data||'—'}</span>
+      <span style="color:${textColor};font-size:13px;font-weight:700">${fmt(item.valor)}</span>
+      ${showStatus?`<select onchange="setItemStatus('${mesSel}','${tipo}',${item.id},this.value)" style="background:transparent;border:1px solid ${stInfo.cor}55;border-radius:6px;padding:3px 6px;color:${stInfo.cor};font-size:11px;font-weight:700;outline:none;cursor:pointer;font-family:inherit">
+        ${Object.entries(STATUS_ORC).map(([k,v])=>`<option value="${k}"${st===k?' selected':''}>${v.label}</option>`).join('')}
+      </select>`:''}
+      <button onclick="openEditModal('${tipo}','${cartaoNome||''}',${item.id},'${mesSel}')" style="background:none;border:none;color:${t().text};cursor:pointer;font-size:14px;padding:0;line-height:1">✏️</button>
+      <button onclick="doDelRow('${tipo}','${cartaoNome||''}',${item.id})" style="background:none;border:none;color:${t().text};cursor:pointer;font-size:16px;padding:0;line-height:1">×</button>
+    </div>`}).join('');
+  const footer=itens.length>0?`
+    <div style="display:grid;grid-template-columns:${cols};padding:8px 14px;background:${t().borderMid};border-top:2px solid ${cor}">
+      <span style="color:${t().text};font-size:12px;font-weight:700">TOTAL</span><span></span>
+      <span style="color:${t().text};font-size:14px;font-weight:800">${fmt(total)}</span>${showStatus?'<span></span>':''}<span></span><span></span>
+    </div>`:'';
+  const extraJson=modalExtra?encodeURIComponent(JSON.stringify(modalExtra)):'';
+  const onAddFn=cartaoNome
+    ?`openModal('lanc',{tipo:'cartao',mes:'${mesSel}',cartao:'${cartaoNome}',cartaoFixo:true})`
+    :extraJson
+      ?`openModal('lanc',JSON.parse(decodeURIComponent('${extraJson}')))`
+      :`openModal('lanc',{tipo:'${tipo}',mes:'${mesSel}'})`;
+  const headers=showStatus?["Item","Data","Valor","Status","",""]:["Item","Data","Valor","",""];
+  return `
+    <div style="margin-bottom:24px">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:${t().borderMid};border-radius:8px 8px 0 0;border-bottom:2px solid ${cor}">
+        <span style="color:${t().text};font-size:13px;font-weight:700">${label}</span>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span style="color:${t().text};font-size:13px;font-weight:800">Total: ${fmt(total)}</span>
+          ${hideAdd?'':`<button onclick="${onAddFn}" style="background:${t().verde};border:none;border-radius:6px;padding:4px 12px;color:#000;font-size:12px;font-weight:700;cursor:pointer">+ Adicionar</button>`}
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:${cols};background:${t().card};padding:6px 14px;border-bottom:1px solid ${t().border}">
+        ${headers.map(h=>`<div style="color:${t().text};font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px">${h}</div>`).join('')}
+      </div>
+      <div style="border:1px solid ${t().border};border-top:none;border-radius:0 0 8px 8px;overflow:hidden">
+        ${itens.length===0?`<div style="padding:14px;color:${t().text};font-size:12px;text-align:center">Nenhum item — clique em + Adicionar</div>`:rows}
+        ${footer}
+      </div>
+    </div>`;
+}
+
+// ══════════════════════ VIEWS ═══════════════════════════════
+function homeView(){
+  const cartaoCards=CARTOES.map(c=>`
+    <div onclick="setAba('${c.toLowerCase()}')" style="background:${t().card};border:1px solid ${cartaoCores[c]}44;border-radius:12px;padding:14px 16px;cursor:pointer">
+      <div style="color:${cartaoCores[c]};font-size:12px;font-weight:700;margin-bottom:4px">${c}</div>
+      <div style="color:${t().text};font-size:16px;font-weight:800">${fmt(getFatura(c,mesSel))}</div>
+    </div>`).join('');
+  const mesesRows=MESES.map((m,i)=>{const s=getRec(m)-getDesp(m);return`
+    <div style="display:flex;justify-content:space-between;padding:9px 18px;border-bottom:${i<11?'1px solid '+t().borderMid:'none'};background:${i%2===0?t().cardAlt:t().card}">
+      <span style="color:${t().text};font-size:13px">${m}</span>
+      <span style="color:${t().text};font-size:13px;font-weight:700">${fmt(s)}</span>
+    </div>`;}).join('');
+  return `
+    <div style="padding:32px 28px;max-width:920px">
+      <div style="margin-bottom:32px">
+        <h1 style="font-size:26px;font-weight:900;color:${t().text};margin:0">Seja bem-vindo, ${state.nome} 👋</h1>
+        <p style="color:${t().text};font-size:13px;margin:6px 0 0">Hoje é ${todayStr}</p>
+      </div>
+      <div style="margin-bottom:32px">
+        <div style="color:${t().text};font-size:10px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:4px">Saldo Atual</div>
+        <div style="font-size:44px;font-weight:900;color:${t().text};letter-spacing:-1px;line-height:1">${fmt(MESES.reduce((acc,m)=>acc+getRec(m),0)-MESES.reduce((acc,m)=>acc+getDesp(m),0))}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:32px">
+        <button onclick="openModal('lanc',{tipo:'despesa',mes:'${mesSel}'})" class="card-btn" style="background:${t().card};border:1px solid ${t().border};border-radius:14px;padding:16px 14px;cursor:pointer;text-align:left;color:${t().text};font-family:inherit" onmouseenter="this.style.borderColor='${t().primary}'" onmouseleave="this.style.borderColor='${t().border}'">
+          <div style="font-size:22px;margin-bottom:6px">💸</div><div style="font-size:12px;font-weight:700">Despesa</div>
+        </button>
+        <button onclick="openModal('lanc',{tipo:'cartao',mes:'${mesSel}',cartao:'XP'})" class="card-btn" style="background:${t().card};border:1px solid ${t().border};border-radius:14px;padding:16px 14px;cursor:pointer;text-align:left;color:${t().text};font-family:inherit" onmouseenter="this.style.borderColor='${t().primary}'" onmouseleave="this.style.borderColor='${t().border}'">
+          <div style="font-size:22px;margin-bottom:6px">💳</div><div style="font-size:12px;font-weight:700">Cartão</div>
+        </button>
+        <button onclick="openModal('lanc',{tipo:'receita',mes:'${mesSel}'})" class="card-btn" style="background:${t().card};border:1px solid ${t().border};border-radius:14px;padding:16px 14px;cursor:pointer;text-align:left;color:${t().text};font-family:inherit" onmouseenter="this.style.borderColor='${t().primary}'" onmouseleave="this.style.borderColor='${t().border}'">
+          <div style="font-size:22px;margin-bottom:6px">💰</div><div style="font-size:12px;font-weight:700">Receita</div>
+        </button>
+        <button onclick="openModal('lanc',{tipo:'futuro',mes:'${mesSel}'})" class="card-btn" style="background:${t().card};border:1px solid ${t().border};border-radius:14px;padding:16px 14px;cursor:pointer;text-align:left;color:${t().text};font-family:inherit" onmouseenter="this.style.borderColor='${t().primary}'" onmouseleave="this.style.borderColor='${t().border}'">
+          <div style="font-size:22px;margin-bottom:6px">⏳</div><div style="font-size:12px;font-weight:700">Lanç. Futuro</div>
+        </button>
+      </div>
+      <div style="color:${t().text};font-size:10px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:10px">Faturas — ${mesSel}</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:32px">${cartaoCards}</div>
+      <div style="color:${t().text};font-size:10px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:10px">Saldo por Mês</div>
+      <div style="border:1px solid ${t().border};border-radius:12px;overflow:hidden">${mesesRows}</div>
+    </div>`;
+}
+
+function orcView(){
+  const rec=getRec(mesSel),desp=getDesp(mesSel),fut=getFut(mesSel);
+  const sAt=rec-desp,sFin=sAt;
+  const cols=[{l:"Receitas",v:rec},{l:"Despesas",v:desp},{l:"Lanç. Futuro",v:fut},{l:"Saldo Atual",v:sAt},{l:"Saldo Final",v:sFin}];
+  return `
+    <div style="padding:24px 20px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap">
+        <h2 style="color:${t().text};font-size:19px;font-weight:700;margin:0;opacity:0.85">Orçamento Anual</h2>
+        <div style="position:relative">
+          <div onclick="toggleDrop('orcMes')" style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:4px 10px;border-radius:6px;border:1px solid ${t().borderMid};background:${t().cardAlt}">
+            <span style="color:${t().text};font-size:12px;font-weight:700">${mesSel}</span>
+            <span style="color:${t().text};font-size:9px">▾</span>
+          </div>
+          <div id="drop-orcMes" style="display:none;position:absolute;top:100%;left:0;background:${t().card};border:1px solid ${t().border};border-radius:8px;z-index:100;max-height:200px;overflow-y:auto;margin-top:2px;box-shadow:0 4px 16px rgba(0,0,0,.4);min-width:100px">
+            ${MESES.map(m=>`<div onclick="mesSel='${m}';closeDrop('orcMes');render()" style="padding:6px 14px;font-size:12px;cursor:pointer;color:${m===mesSel?t().primaryH:t().text};font-weight:${m===mesSel?700:400};background:${m===mesSel?t().borderMid:'transparent'}" onmouseenter="this.style.background='${t().borderMid}'" onmouseleave="this.style.background='${m===mesSel?t().borderMid:'transparent'}'"">${m}</div>`).join('')}
+          </div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:24px">
+        ${cols.map(col=>`
+          <div style="padding:10px 6px;background:${t().card};border:1px solid ${t().border};border-radius:10px;text-align:center;display:flex;flex-direction:column;justify-content:space-between;min-height:64px">
+            <div style="color:${t().text};font-size:8px;letter-spacing:.8px;text-transform:uppercase;line-height:1.3;margin-bottom:6px;font-weight:700">${col.l}</div>
+            <div style="color:${t().text};font-size:11px;font-weight:800">${fmt(col.v)}</div>
+          </div>`).join('')}
+      </div>
+      ${renderTabela('📌 Custos Fixos',t().border,state.meses[mesSel].fixos,'fixos','',{tipoFixo:'fixo',mes:mesSel},false,true)}
+      ${renderTabela('📤 Custos Variáveis',t().border,[
+        ...state.meses[mesSel].despesas,
+        ...CARTOES.flatMap(c=>(state.cartoes[c]?.[mesSel]?.itens||[]).map(i=>({...i,desc:`[${c}] ${i.desc}`})))
+      ],'despesas','',{tipoFixo:'despesa',mes:mesSel},false,true)}
+    </div>`;
+}
+
+function futView(){
+  const receita=getRec(mesSel),futuro=getFut(mesSel);
+  const mesesOpts=MESES.map(m=>`<option${m===mesSel?' selected':''}>${m}</option>`).join('');
+  return `
+    <div style="padding:24px 20px;max-width:900px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
+        <h2 style="color:${t().text};font-size:19px;font-weight:800;margin:0">Lançamentos Futuros</h2>
+        <select onchange="mesSel=this.value;render()" style="background:${t().card};border:1px solid ${t().border};border-radius:8px;padding:6px 12px;color:${t().text};font-size:13px;outline:none">${mesesOpts}</select>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:28px">
+        ${[["Lançamentos Futuros",futuro,t().amarelo],["Receita",receita,t().verde]].map(([l,v,cor])=>`
+          <div style="background:${t().card};border:1px solid ${cor}44;border-radius:14px;padding:14px 12px;text-align:center">
+            <div style="color:${t().text};font-size:9px;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px">${l}</div>
+            <div style="color:${cor};font-size:22px;font-weight:800">${fmt(v)}</div>
+          </div>`).join('')}
+      </div>
+      ${renderTabelaFuturos(state.meses[mesSel].futuros)}
+    </div>`;
+}
+
+function renderTabelaFuturos(itens){
+  const totalFut=soma(itens.filter(i=>i.status!=='recebido'));
+  const rows=itens.map((item,idx)=>`
+    <div style="display:grid;grid-template-columns:2fr 1fr 1.4fr 1.3fr 24px 24px;padding:8px 14px;align-items:center;background:${idx%2===0?t().cardAlt:t().card};border-bottom:1px solid ${t().borderMid}">
+      <span style="color:${t().text};font-size:13px">${item.desc}</span>
+      <span style="color:${t().text};font-size:12px">${item.data||'—'}</span>
+      <span style="color:${item.status==='recebido'?t().verde:t().amarelo};font-size:13px;font-weight:700">${fmt(item.valor)}</span>
+      <select onchange="changeFuturoStatus(${item.id},'${mesSel}',this.value)"
+        style="background:${t().input};border:1px solid ${item.status==='recebido'?t().verde:t().amarelo};border-radius:7px;padding:4px 8px;color:${t().text};font-size:11px;font-weight:700;outline:none;cursor:pointer">
+        <option value="aReceber"${item.status!=='recebido'?' selected':''}>Saldo A Receber</option>
+        <option value="recebido"${item.status==='recebido'?' selected':''}>Saldo Recebido</option>
+      </select>
+      <button onclick="openEditModal('futuros','',${item.id},'${mesSel}')" style="background:none;border:none;color:${t().text};cursor:pointer;font-size:14px;padding:0;line-height:1">✏️</button>
+      <button onclick="delRow('${mesSel}','futuros',${item.id})" style="background:none;border:none;color:${t().text};cursor:pointer;font-size:16px;padding:0;line-height:1">×</button>
+    </div>`).join('');
+  const footer=itens.length>0?`
+    <div style="display:grid;grid-template-columns:2fr 1fr 1.4fr 1.3fr 24px 24px;padding:8px 14px;background:${t().borderMid};border-top:2px solid ${t().amarelo}">
+      <span style="color:${t().text};font-size:12px;font-weight:700">TOTAL A RECEBER</span><span></span>
+      <span style="color:${t().amarelo};font-size:14px;font-weight:800">${fmt(totalFut)}</span><span></span><span></span><span></span>
+    </div>`:'';
+  return `
+    <div style="margin-bottom:24px">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:${t().borderMid};border-radius:8px 8px 0 0;border-bottom:2px solid ${t().amarelo}">
+        <span style="color:${t().text};font-size:13px;font-weight:700">⏳ Lançamentos Futuros</span>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span style="color:${t().text};font-size:13px;font-weight:800">Total: ${fmt(totalFut)}</span>
+          <button onclick="openModal('lanc',{tipoFixo:'futuro',mes:'${mesSel}'})" style="background:${t().amarelo};border:none;border-radius:6px;padding:4px 12px;color:#000;font-size:12px;font-weight:700;cursor:pointer">+ Adicionar</button>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:2fr 1fr 1.4fr 1.3fr 24px 24px;background:${t().card};padding:6px 14px;border-bottom:1px solid ${t().border}">
+        ${["Item","Data","Valor","Status","",""].map(h=>`<div style="color:${t().text};font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px">${h}</div>`).join('')}
+      </div>
+      <div style="border:1px solid ${t().border};border-top:none;border-radius:0 0 8px 8px;overflow:hidden">
+        ${itens.length===0?`<div style="padding:14px;color:${t().text};font-size:12px;text-align:center">Nenhum item — clique em + Adicionar</div>`:rows}
+        ${footer}
+      </div>
+    </div>`;
+}
+
+function reservaView(){
+  const rows=state.reserva.historico.map((h,i)=>`
+    <div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;padding:9px 14px;background:${i%2===0?t().cardAlt:t().card};border-bottom:1px solid ${t().borderMid}">
+      <span style="color:${t().text};font-size:13px">${h.desc}</span>
+      <span style="color:${t().text};font-size:12px">${h.data||'—'}</span>
+      <span style="color:${t().text};font-size:12px;font-weight:700">${h.tipo==='entrada'?'Entrada':'Saída'}</span>
+      <span style="color:${t().text};font-size:13px;font-weight:700">${h.tipo==='entrada'?'+':'−'}${fmt(h.valor)}</span>
+    </div>`).join('');
+  return `
+    <div style="padding:24px 20px;max-width:640px">
+      <h2 style="color:${t().text};font-size:19px;font-weight:800;margin:0 0 20px">Reserva de Emergência</h2>
+      <div style="background:${t().card};border:1px solid ${t().verde}44;border-radius:16px;padding:24px;margin-bottom:20px">
+        <div style="color:${t().text};font-size:10px;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Saldo</div>
+        <div style="color:${t().text};font-size:38px;font-weight:900">${fmt(state.reserva.saldo)}</div>
+      </div>
+      <div style="display:flex;gap:12px;margin-bottom:24px">
+        <button onclick="openModal('resE',{})" style="${btn_style(t().verde,'#000')}flex:1">+ Entrada</button>
+        <button onclick="openModal('resS',{})" style="${btn_style(t().vermelho)}flex:1">− Saída</button>
+      </div>
+      <div style="color:${t().text};font-size:10px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:10px">Histórico</div>
+      <div style="border:1px solid ${t().border};border-radius:10px;overflow:hidden">
+        ${state.reserva.historico.length===0?`<div style="padding:16px;color:${t().text};font-size:12px;text-align:center">Nenhum registro</div>`:rows}
+      </div>
+    </div>`;
+}
+
+function cartaoView(ck){
+  const nome=cartaoMap[ck],cor=cartaoCores[nome];
+  const fatura=getFatura(nome,mesSel);
+  const limite=Number(state.cartoes[nome]?.[mesSel]?.limite||0);
+  const mesesOpts=MESES.map(m=>`<option${m===mesSel?' selected':''}>${m}</option>`).join('');
+  const fechaDia=Number(state.cartoes[nome]?.[mesSel]?.fechaDia||0);
+  const hoje=new Date().getDate();
+  const autoStatus=fechaDia?(hoje>=fechaDia?'Fechada':'Aberta'):(state.cartoes[nome]?.[mesSel]?.status||'Aberta');
+  const fields=[{l:"Fecha Dia",f:"fechaDia"},{l:"Vence Dia",f:"venceDia"},{l:"Limite",f:"limite",tp:"number"}];
+  return `
+    <div style="padding:24px 20px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
+        <h2 style="color:${t().text};font-size:19px;font-weight:800;margin:0">Cartão ${nome}</h2>
+        <select onchange="mesSel=this.value;render()" style="background:${t().card};border:1px solid ${t().border};border-radius:8px;padding:6px 12px;color:${t().text};font-size:13px;outline:none">${mesesOpts}</select>
+      </div>
+      <div style="background:${t().card};border:1px solid ${cor}44;border-radius:16px;padding:20px;margin-bottom:20px">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px">
+          ${fields.map(ff=>`
+            <div>
+              <div style="color:${t().text};font-size:10px;margin-bottom:3px">${ff.l}</div>
+              <input type="${ff.tp||'text'}" value="${state.cartoes[nome]?.[mesSel]?.[ff.f]||''}" onchange="updCartao('${nome}','${mesSel}','${ff.f}',this.value)"
+                style="background:${t().input};border:1px solid ${t().border};border-radius:8px;padding:6px 10px;color:${t().text};font-size:13px;width:100%;box-sizing:border-box;outline:none"/></div>`).join('')}
+        </div>
+        <div style="display:flex;gap:24px;align-items:center">
+          <div style="text-align:center"><div style="color:${t().text};font-size:10px">Fatura Total</div><div style="color:${cor};font-size:26px;font-weight:900">${fmt(fatura)}</div></div>
+          <div style="text-align:center"><div style="color:${t().text};font-size:10px">Limite</div><div style="color:${t().text};font-size:26px;font-weight:900">${fmt(Math.max(0,limite-fatura))}</div></div>
+          <div style="text-align:center"><div style="color:${t().text};font-size:10px">Status</div><div style="color:${autoStatus==='Fechada'?t().vermelho:t().verde};font-size:26px;font-weight:900">${autoStatus}</div></div>
+        </div>
+      </div>
+      ${renderTabela('💳 Lançamentos',cor,state.cartoes[nome]?.[mesSel]?.itens||[],'cartao',nome)}
+    </div>`;
+}
+
+// ══════════════════════ CONFIGURAÇÕES ════════════════════════
+function confView(){
+  const tabas=[{id:"tema",l:"🎨 Temas"},{id:"cartoes",l:"💳 Cartões"},{id:"users",l:"👥 Usuários"},{id:"backup",l:"💾 Backup"}];
+  let content='';
+
+  if(confAba==='tema'){
+    content=`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
+      ${Object.values(TEMAS).map(tm=>`
+        <div onclick="setTema('${tm.id}')" style="border:2px solid ${tema.id===tm.id?tm.primary:t().border};border-radius:12px;padding:14px;cursor:pointer;background:${tm.card};transition:border-color .2s">
+          <div style="display:flex;gap:5px;margin-bottom:10px">
+            ${[tm.primary,tm.verde,tm.vermelho,tm.amarelo].map(c=>`<div style="width:14px;height:14px;border-radius:50%;background:${c}"></div>`).join('')}
+          </div>
+          <div style="font-size:13px;font-weight:700;color:${tm.text}">${tm.nome}</div>
+          ${tema.id===tm.id?`<div style="font-size:11px;color:${tm.primary};margin-top:4px;font-weight:700">✓ Ativo</div>`:''}
+        </div>`).join('')}
+    </div>`;
+
+  } else if(confAba==='cartoes'){
+    // ── Aba de personalização de cores dos cartões ──
+    const cartaoCards=CARTOES.map(c=>{
+      const cor=cartaoCores[c];
+      const swatches=PALETA_CARTAO.map(pc=>`
+        <div class="color-swatch ${pc===cor?'active':''}"
+          style="background:${pc};border-color:${pc===cor?'#fff':'transparent'}"
+          onclick="setCartaoCor('${c}','${pc}')"></div>`).join('');
+      return `
+        <div style="background:${t().card};border:2px solid ${cor}55;border-radius:14px;padding:18px 16px;margin-bottom:14px">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+            <div style="width:40px;height:40px;border-radius:10px;background:${cor}22;border:2px solid ${cor};display:flex;align-items:center;justify-content:center;font-size:20px">${cartaoEmoji[c]}</div>
+            <div>
+              <div style="color:${t().text};font-size:15px;font-weight:800">${c}</div>
+              <div style="color:${cor};font-size:11px;font-weight:700;font-family:monospace">${cor}</div>
+            </div>
+            <!-- color picker nativo como opção extra -->
+            <div style="margin-left:auto;display:flex;align-items:center;gap:6px">
+              <label style="color:${t().textMuted};font-size:11px">Personalizar:</label>
+              <div style="position:relative;width:28px;height:28px;border-radius:50%;overflow:hidden;border:2px solid ${t().border};cursor:pointer">
+                <div style="position:absolute;inset:0;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);opacity:.85"></div>
+                <input type="color" value="${cor}" oninput="setCartaoCor('${c}',this.value)"
+                  style="position:absolute;inset:-4px;width:calc(100%+8px);height:calc(100%+8px);opacity:0;cursor:pointer"/>
+              </div>
+            </div>
+          </div>
+          <div style="color:${t().textMuted};font-size:10px;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px;font-weight:700">Paleta rápida</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">${swatches}</div>
+        </div>`;
+    }).join('');
+    content=`
+      <div>
+        <p style="color:${t().textMuted};font-size:13px;margin-bottom:16px">Personalize a cor de destaque de cada cartão. A cor aparece nos cards, bordas e valores em todo o app.</p>
+        ${cartaoCards}
+        <button onclick="resetCartaoCores()" style="${btn_style(t().borderMid,t().textMuted)}font-size:12px;margin-top:4px">↩ Restaurar cores padrão</button>
+      </div>`;
+
+  } else if(confAba==='users'){
+    const userRows=users.map((u,i)=>`
+      <div style="display:grid;grid-template-columns:2fr 2fr 120px;padding:10px 14px;align-items:center;background:${i%2===0?t().cardAlt:t().card};border-bottom:${i<users.length-1?'1px solid '+t().borderMid:'none'}">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,${t().primary},${t().primaryH});display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;font-weight:700;overflow:hidden;flex-shrink:0">
+            ${u.foto?`<img src="${u.foto}" style="width:100%;height:100%;object-fit:cover" alt=""/>`:u.nome.charAt(0).toUpperCase()}
+          </div>
+          <span style="color:${t().text};font-size:13px">${u.nome}${u.id===userAtual.id?`<span style="color:${t().primary};font-size:10px;margin-left:4px">(você)</span>`:''}</span>
+        </div>
+        <span style="color:${t().text};font-size:12px">${u.usuario}</span>
+        <div style="display:flex;justify-content:flex-end;gap:6px">
+          <button onclick="editUserNome(${u.id})" style="background:none;border:1px solid ${t().border};border-radius:6px;padding:3px 10px;color:${t().text};cursor:pointer;font-size:11px;font-weight:700">✏️ Editar</button>
+          <button onclick="removeUser(${u.id})" style="background:none;border:1px solid ${t().vermelho}77;border-radius:6px;padding:3px 10px;color:${t().vermelho};cursor:pointer;font-size:11px;font-weight:700">✕</button>
+        </div>
+      </div>`).join('');
+    content=`
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+          <span style="color:${t().text};font-size:13px">Gerencie os usuários:</span>
+          <button onclick="openModal('addUser',{})" style="${btn_style(t().primary)}padding:7px 16px;font-size:13px">+ Adicionar Usuário</button>
+        </div>
+        <div style="border:1px solid ${t().border};border-radius:10px;overflow:hidden">
+          <div style="display:grid;grid-template-columns:2fr 2fr 120px;background:${t().card};padding:8px 14px;border-bottom:1px solid ${t().border}">
+            ${["Nome","Usuário","Ações"].map(h=>`<div style="color:${t().text};font-size:10px;font-weight:700;text-transform:uppercase">${h}</div>`).join('')}
+          </div>
+          ${userRows}
+        </div>
+      </div>`;
+  } else if(confAba==='backup'){
+    content=`
+      <div style="max-width:440px">
+        <p style="color:${t().textMuted};font-size:13px;margin-bottom:24px">Salve todos os seus dados em um arquivo JSON e restaure quando precisar.</p>
+        <div style="background:${t().card};border:1px solid ${t().border};border-radius:14px;padding:20px;margin-bottom:16px">
+          <div style="font-size:22px;margin-bottom:8px">📤</div>
+          <div style="color:${t().text};font-size:14px;font-weight:700;margin-bottom:4px">Exportar Backup</div>
+          <div style="color:${t().textMuted};font-size:12px;margin-bottom:14px">Baixa um arquivo .json com todos os dados: lançamentos, cartões, reserva e configurações.</div>
+          <button onclick="backupDados()" style="${btn_style(t().primary)}width:100%">💾 Baixar Backup</button>
+        </div>
+        <div style="background:${t().card};border:1px solid ${t().border};border-radius:14px;padding:20px">
+          <div style="font-size:22px;margin-bottom:8px">📥</div>
+          <div style="color:${t().text};font-size:14px;font-weight:700;margin-bottom:4px">Restaurar Backup</div>
+          <div style="color:${t().textMuted};font-size:12px;margin-bottom:14px">Importa um arquivo de backup gerado por este app. <span style="color:${t().vermelho};font-weight:700">Atenção: substitui todos os dados atuais.</span></div>
+          <label style="${btn_style(t().borderMid,t().text)}display:inline-block;cursor:pointer;width:100%;text-align:center;box-sizing:border-box">
+            📂 Selecionar arquivo
+            <input type="file" accept=".json" onchange="restaurarBackup(this)" style="display:none"/>
+          </label>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div style="padding:24px 20px;max-width:760px">
+      <h2 style="color:${t().text};font-size:19px;font-weight:800;margin:0 0 20px">⚙️ Configurações</h2>
+      <div style="display:flex;gap:8px;margin-bottom:24px;border-bottom:1px solid ${t().border};padding-bottom:12px;flex-wrap:wrap">
+        ${tabas.map(a=>`<button onclick="setConfAba('${a.id}')" style="padding:7px 16px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:700;background:${confAba===a.id?t().primary:'transparent'};color:${confAba===a.id?'#fff':t().textMuted};font-family:inherit">${a.l}</button>`).join('')}
+      </div>
+      ${content}
+    </div>`;
+}
+
+function resetCartaoCores(){
+  cartaoCores={XP:"#f59e0b",Nubank:"#a855f7",Picpay:"#22c55e",Pan:"#fb923c"};
+  showToast('Cores restauradas ao padrão!');
+  render();
+}
+function backupDados(){
+  const dados={state,users,cartaoCores,tema:tema.id,exportadoEm:new Date().toLocaleString('pt-BR')};
+  const json=JSON.stringify(dados,null,2);
+  const blob=new Blob([json],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='financas_backup_'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+  showToast('✅ Backup salvo!');
+}
+function restaurarBackup(input){
+  const f=input.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=(ev)=>{
+    try{
+      const dados=JSON.parse(ev.target.result);
+      if(!dados.state||!dados.users){showToast('❌ Arquivo inválido.');return;}
+      if(!confirm('Isso vai substituir todos os dados atuais. Continuar?'))return;
+      Object.assign(state,dados.state);
+      users=dados.users;
+      userAtual=users.find(u=>u.id===userAtual.id)||users[0];
+      if(dados.cartaoCores)Object.assign(cartaoCores,dados.cartaoCores);
+      if(dados.tema&&TEMAS[dados.tema])tema=TEMAS[dados.tema];
+      showToast('✅ Backup restaurado!');render();
+    }catch(e){showToast('❌ Erro ao ler arquivo.');}
+  };
+  r.readAsText(f);
+}
+
+// ══════════════════════ MODAL ════════════════════════════════
+function renderModal(){
+  if(!modalState){document.getElementById('modal-overlay').classList.remove('show');return;}
+  document.getElementById('modal-overlay').classList.add('show');
+  const box=document.getElementById('modal-box');
+  box.style.cssText=`background:${t().sidebar};border-radius:20px 20px 0 0;padding:28px;width:100%;max-width:480px;max-height:90vh;overflow-y:auto;border:1px solid ${t().border}`;
+  const titulo=modalState==="resE"?"Entrada na Reserva":modalState==="resS"?"Saída da Reserva":modalState==="addUser"?"Adicionar Usuário":modalState==="editUser"?"Editar Nome":modalState==="senha"?"Trocar Senha":modalState==="edit"?"Editar Item":"Novo Lançamento";
+  let body='';
+  if(modalState==='resE'||modalState==='resS'){
+    const cor=modalState==='resE'?t().verde:t().vermelho;
+    const lbl=modalState==='resE'?'+ Entrada':'− Saída';
+    body=`
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Descrição</label><input id="f-desc" type="text" style="${inp()}" value="${formState.desc||''}"/></div>
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Valor (R$)</label><input id="f-valor" type="text" inputmode="decimal" style="${inp()}" value="${formState.valor||''}"/></div>
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Data</label><input id="f-data" type="date" style="${inp()}" value="${formState.data||''}"/></div>
+      <div style="display:flex;gap:10px;margin-top:20px">
+        <button onclick="submitReserva('${modalState==='resE'?'entrada':'saida'}')" style="${btn_style(cor)}flex:1">${lbl}</button>
+        <button onclick="closeModal()" style="${btn_style(t().borderMid,t().textMuted)}flex:1">Cancelar</button>
+      </div>`;
+  } else if(modalState==='addUser'){
+    body=`
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Nome completo</label><input id="f-nomeU" type="text" style="${inp()}" value="${formState.nomeU||''}"/></div>
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Usuário</label><input id="f-userU" type="text" style="${inp()}" value="${formState.userU||''}"/></div>
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Senha</label><input id="f-senhaU" type="password" style="${inp()}" placeholder="••••••••"/></div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:20px">
+        <button onclick="submitAddUser()" style="${btn_style(t().primary)}flex:1">Adicionar</button>
+        <button onclick="closeModal()" style="${btn_style(t().borderMid,t().textMuted)}flex:1">Cancelar</button>
+      </div>`;
+  } else if(modalState==='edit'){
+    body=`
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Descrição</label><input id="f-desc" type="text" style="${inp()}" value="${formState.desc||''}"/></div>
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Valor (R$)</label><input id="f-valor" type="text" inputmode="decimal" style="${inp()}" value="${formState.valor||''}"/></div>
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Data</label><input id="f-data" type="date" style="${inp()}" value="${formState.data||''}"/></div>
+      <div style="display:flex;gap:10px;margin-top:20px">
+        <button onclick="submitEdit()" style="${btn_style(t().primary)}flex:1">Salvar</button>
+        <button onclick="closeModal()" style="${btn_style(t().borderMid,t().textMuted)}flex:1">Cancelar</button>
+      </div>`;
+  } else if(modalState==='editUser'){
+    body=`
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Novo nome</label><input id="f-editNome" type="text" style="${inp()}" value="${formState.editUserNomeAtual||''}"/></div>
+      <div style="display:flex;gap:10px;margin-top:20px">
+        <button onclick="submitEditUserNome()" style="${btn_style(t().primary)}flex:1">Salvar</button>
+        <button onclick="closeModal()" style="${btn_style(t().borderMid,t().textMuted)}flex:1">Cancelar</button>
+      </div>`;
+  } else if(modalState==='lanc'){
+    const tipos=[{v:"despesa",l:"📤 Custo Variável"},{v:"cartao",l:"💳 Cartão"},{v:"fixo",l:"📌 Custo Fixo"}];
+    const tipoFixo=formState.tipoFixo;
+    const mesesOpts=MESES.map(m=>`<option${m===(formState.mes||mesSel)?' selected':''}>${m}</option>`).join('');
+    const cartoesOpts=CARTOES.map(c=>`<option${c===(formState.cartao||'XP')?' selected':''}>${c}</option>`).join('');
+    const tipoLabel=tipoFixo==='futuro'?'⏳ Saldo a Receber':tipoFixo==='receita'?'✅ Saldo Recebido':tipoFixo==='fixo'?'📌 Custo Fixo':tipoFixo==='despesa'?'📤 Custo Variável':'';
+    body=`
+      ${tipoFixo?`<div style="margin-bottom:16px;padding:8px 12px;background:${t().borderMid};border-radius:8px;color:${t().text};font-size:13px;font-weight:700">${tipoLabel}</div>`:`
+      <div style="margin-bottom:14px">
+        <label style="color:${t().text};font-size:12px;display:block;margin-bottom:6px">Tipo</label>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${tipos.map(tp=>`<button onclick="setFormField('tipo','${tp.v}',true)" style="padding:7px 12px;border-radius:8px;border:none;cursor:pointer;font-size:12px;font-weight:700;background:${(formState.tipo||'despesa')===tp.v?t().primary:t().borderMid};color:${(formState.tipo||'despesa')===tp.v?'#fff':t().textMuted};font-family:inherit">${tp.l}</button>`).join('')}
+        </div>
+      </div>`}
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Mês</label>
+        <select id="f-mes" onchange="setFormField('mes',this.value,false)" style="${inp()}">${mesesOpts}</select>
+      </div>
+      ${(formState.tipo||'despesa')==='cartao'&&!formState.cartaoFixo?`<div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Cartão</label><select id="f-cartao" onchange="setFormField('cartao',this.value,false)" style="${inp()}">${cartoesOpts}</select></div>`:''}
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Descrição</label><input id="f-desc" type="text" style="${inp()}" value="${formState.desc||''}"/></div>
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Valor (R$)</label><input id="f-valor" type="text" inputmode="decimal" style="${inp()}" value="${formState.valor||''}"/></div>
+      <div style="margin-bottom:14px"><label style="color:${t().text};font-size:12px;display:block;margin-bottom:4px">Data</label><input id="f-data" type="date" style="${inp()}" value="${formState.data||''}"/></div>
+      <div style="display:flex;gap:10px;margin-top:20px">
+        <button onclick="submitLanc()" style="${btn_style(t().primary)}flex:1">Adicionar</button>
+        <button onclick="closeModal()" style="${btn_style(t().borderMid,t().textMuted)}flex:1">Cancelar</button>
+      </div>`;
+  }
+  box.innerHTML=`<h3 style="color:${t().text};margin:0 0 20px;font-size:18px">${titulo}</h3>${body}`;
+}
+
+// ══════════════════════ RENDER PRINCIPAL ════════════════════════
+function render(){
+  const app=document.getElementById('app');
+  app.style.cssText=`display:flex;height:100vh;background:${t().bg};font-family:'DM Sans',system-ui,sans-serif;overflow:hidden;color:${t().text}`;
+
+  const navHTML=navItems.map(item=>{
+    const active=aba===item.key;
+    return `<button onclick="setAba('${item.key}')" class="nav-btn" style="display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;border-radius:10px;border:none;cursor:pointer;margin-bottom:2px;text-align:left;background:${active?t().borderMid:'transparent'};color:${t().text};font-weight:700;font-size:13px;border-left:${active?'3px solid '+t().primary:'3px solid transparent'};font-family:inherit">
+      <span>${item.icon}</span><span>${item.label}</span>
+    </button>`;}).join('');
+
+  const sidebar=`
+    <div class="sidebar" style="width:230px;min-width:230px;background:${t().sidebar};border-right:1px solid ${t().border};display:flex;flex-direction:column;position:${isMobile?'fixed':'relative'};left:${sidebarOpen?0:-230}px;top:0;bottom:0;z-index:50">
+      <div style="padding:22px 18px 14px;border-bottom:1px solid ${t().border}">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+          <div style="position:relative;cursor:pointer;flex-shrink:0" onclick="document.getElementById('foto-input').click()">
+            <div style="width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,${t().primary},${t().primaryH});overflow:hidden;border:2px solid ${t().primary};display:flex;align-items:center;justify-content:center;font-size:20px">
+              ${state.foto?`<img src="${state.foto}" style="width:100%;height:100%;object-fit:cover" alt=""/>`:'👤'}
+            </div>
+            <div style="position:absolute;bottom:0;right:0;width:15px;height:15px;background:${t().primary};border-radius:50%;font-size:9px;display:flex;align-items:center;justify-content:center;color:#fff">✏</div>
+          </div>
+          <div style="flex:1;min-width:0">
+            <input value="${state.nome}" onchange="state.nome=this.value;render()"
+              style="background:none;border:none;color:${t().text};font-size:14px;font-weight:700;padding:0;width:100%;outline:none;font-family:inherit"/>
+            <div style="color:${t().text};font-size:11px">${userAtual.role} · Finanças</div>
+          </div>
+        </div>
+        <input id="foto-input" type="file" accept="image/*" onchange="handleFoto(this)" style="display:none"/>
+        <div style="color:${t().text};font-size:9px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:2px">Saldo Atual</div>
+        <div style="color:${t().text};font-size:20px;font-weight:900">${fmt(MESES.reduce((acc,m)=>acc+getRec(m),0))}</div>
+      </div>
+      <div style="border-bottom:1px solid ${t().border};padding:10px 14px;display:flex;flex-direction:column;gap:4px">
+        <div style="position:relative">
+          <div onclick="toggleDrop('saldo')" style="display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;padding:4px 6px;border-radius:6px;border:1px solid ${t().borderMid};background:${t().cardAlt}">
+            <span style="color:${t().text};font-size:11px;font-weight:700">Saldo ${mesSel}</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+              <span style="color:${t().text};font-size:11px;font-weight:700">${fmt(getRec(mesSel)-getDesp(mesSel))}</span>
+              <span style="color:${t().text};font-size:9px">▾</span>
+            </div>
+          </div>
+          <div id="drop-saldo" style="display:none;position:absolute;top:100%;left:0;right:0;background:${t().card};border:1px solid ${t().border};border-radius:8px;z-index:100;max-height:180px;overflow-y:auto;margin-top:2px;box-shadow:0 4px 16px rgba(0,0,0,.4)">
+            ${MESES.map(m=>`<div onclick="mesSel='${m}';closeDrop('saldo');render()" style="padding:6px 12px;font-size:11px;cursor:pointer;color:${m===mesSel?t().primaryH:t().textMuted};font-weight:${m===mesSel?700:400};background:${m===mesSel?t().borderMid:'transparent'}" onmouseenter="this.style.background='${t().borderMid}'" onmouseleave="this.style.background='${m===mesSel?t().borderMid:'transparent'}'">Saldo ${m}</div>`).join('')}
+          </div>
+        </div>
+        <div style="position:relative">
+          <div onclick="toggleDrop('fut')" style="display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;padding:4px 6px;border-radius:6px;border:1px solid ${t().borderMid};background:${t().cardAlt}">
+            <span style="color:${t().text};font-size:11px;font-weight:700">Lanç. Futuro ${mesSel}</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+              <span style="color:${t().text};font-size:11px;font-weight:700">${fmt(getFut(mesSel))}</span>
+              <span style="color:${t().text};font-size:9px">▾</span>
+            </div>
+          </div>
+          <div id="drop-fut" style="display:none;position:absolute;top:100%;left:0;right:0;background:${t().card};border:1px solid ${t().border};border-radius:8px;z-index:100;max-height:180px;overflow-y:auto;margin-top:2px;box-shadow:0 4px 16px rgba(0,0,0,.4)">
+            ${MESES.map(m=>`<div onclick="mesSel='${m}';closeDrop('fut');render()" style="padding:6px 12px;font-size:11px;cursor:pointer;color:${m===mesSel?t().primaryH:t().textMuted};font-weight:${m===mesSel?700:400};background:${m===mesSel?t().borderMid:'transparent'}" onmouseenter="this.style.background='${t().borderMid}'" onmouseleave="this.style.background='${m===mesSel?t().borderMid:'transparent'}'">Lanç. Futuro ${m}</div>`).join('')}
+          </div>
+        </div>
+      </div>
+      <nav style="flex:1;padding:8px 10px;overflow-y:auto">${navHTML}</nav>
+      <div style="padding:10px 18px 14px;border-top:1px solid ${t().border}">
+        <div style="color:${t().text};font-size:9px;letter-spacing:1.2px;text-transform:uppercase">Reserva de Emergência</div>
+        <div style="color:${t().text};font-size:15px;font-weight:800">${fmt(state.reserva.saldo)}</div>
+
+      </div>
+    </div>`;
+
+  let viewHtml='';
+  if(aba==='home') viewHtml=homeView();
+  else if(aba==='orc') viewHtml=orcView();
+  else if(aba==='fut') viewHtml=futView();
+  else if(aba==='reserva') viewHtml=reservaView();
+  else if(aba==='conf') viewHtml=confView();
+  else if(['xp','nubank','picpay','pan'].includes(aba)) viewHtml=cartaoView(aba);
+  else viewHtml=homeView();
+
+  const topbar=`
+    <div style="background:${t().sidebar};border-bottom:1px solid ${t().border};padding:11px 20px;display:flex;align-items:center;gap:12px;flex-shrink:0">
+      <button onclick="toggleSidebar()" style="background:none;border:none;color:${t().text};cursor:pointer;font-size:20px;padding:0;line-height:1">☰</button>
+      <span style="color:${t().text};font-size:14px;font-weight:700">${navItems.find(n=>n.key===aba)?.label||''}</span>
+      <div style="flex:1"></div>
+      <button onclick="openModal('lanc',{tipo:'despesa',mes:'${mesSel}'})" style="background:${t().primary};border:none;border-radius:10px;padding:8px 16px;color:#fff;font-weight:700;cursor:pointer;font-size:13px;font-family:inherit">+ Lançamento</button>
+    </div>`;
+
+  app.innerHTML=`${sidebar}<div style="flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0">${topbar}<div style="flex:1;overflow-y:auto">${viewHtml}</div></div>`;
+
+  if(isMobile&&sidebarOpen) document.getElementById('sidebar-overlay').classList.add('show');
+  else document.getElementById('sidebar-overlay').classList.remove('show');
+
+  const activeEl=document.activeElement;
+  const modalBox=document.getElementById('modal-box');
+  const modalFocused=modalBox&&modalBox.contains(activeEl)&&(activeEl.tagName==='INPUT'||activeEl.tagName==='SELECT'||activeEl.tagName==='TEXTAREA');
+  if(!modalFocused) renderModal();
+}
+
+let dropOpen=null;
+function toggleDrop(id){
+  const el=document.getElementById("drop-"+id);if(!el)return;
+  if(dropOpen&&dropOpen!==id){const old=document.getElementById("drop-"+dropOpen);if(old)old.style.display="none";}
+  el.style.display=el.style.display==="none"?"block":"none";
+  dropOpen=el.style.display==="block"?id:null;
+}
+function closeDrop(id){const el=document.getElementById("drop-"+id);if(el)el.style.display="none";dropOpen=null;}
+document.addEventListener("click",e=>{
+  if(dropOpen&&!e.target.closest("#drop-saldo")&&!e.target.closest("#drop-fut")&&!e.target.closest("[onclick*=toggleDrop]")) closeDrop(dropOpen);
+});
+
+// ══════════════════════ ACTIONS ════════════════════════════
+function setAba(key){aba=key;if(isMobile)sidebarOpen=false;render();}
+function setTema(id){tema=TEMAS[id];render();}
+function setConfAba(id){confAba=id;render();}
+function toggleSidebar(){sidebarOpen=!sidebarOpen;render();}
+function closeSidebarOverlay(){sidebarOpen=false;render();}
+function openModal(type,initial){modalState=type;formState={...initial};renderModal();}
+function closeModal(){modalState=null;formState={};document.getElementById('modal-overlay').classList.remove('show');}
+function setFormField(f,v,rerender){
+  const desc=document.getElementById('f-desc')?.value;
+  const valor=document.getElementById('f-valor')?.value;
+  const data=document.getElementById('f-data')?.value;
+  const mes=document.getElementById('f-mes')?.value;
+  const cartao=document.getElementById('f-cartao')?.value;
+  if(desc!==undefined)formState.desc=desc;
+  if(valor!==undefined)formState.valor=valor;
+  if(data!==undefined)formState.data=data;
+  if(mes!==undefined)formState.mes=mes;
+  if(cartao!==undefined)formState.cartao=cartao;
+  formState[f]=v;if(rerender)renderModal();
+}
+function openEditModal(tipo,cartaoNome,id,mes){
+  let item;
+  if(cartaoNome) item=state.cartoes[cartaoNome]?.[mes]?.itens?.find(i=>i.id===id);
+  else item=state.meses[mes]?.[tipo]?.find(i=>i.id===id);
+  if(!item)return;
+  modalState='edit';formState={tipo,cartaoNome,id,mes,desc:item.desc,valor:item.valor,data:item.data||''};renderModal();
+}
+function submitEdit(){
+  const desc=document.getElementById('f-desc')?.value;
+  const valor=document.getElementById('f-valor')?.value;
+  const data=document.getElementById('f-data')?.value||'';
+  if(!desc||!valor)return;
+  const{tipo,cartaoNome,id,mes}=formState;
+  const valEdit=Number(valor.replace(',','.'));if(isNaN(valEdit)||valEdit<=0)return;
+  if(cartaoNome){const itens=state.cartoes[cartaoNome][mes].itens;const idx=itens.findIndex(i=>i.id===id);if(idx>-1)itens[idx]={...itens[idx],desc,valor:valEdit,data};}
+  else{const arr=state.meses[mes][tipo];const idx=arr.findIndex(i=>i.id===id);if(idx>-1)arr[idx]={...arr[idx],desc,valor:valEdit,data};}
+  closeModal();render();
+}
+function changeFuturoStatus(id,mes,novoStatus){
+  const futuros=state.meses[mes].futuros;
+  const idx=futuros.findIndex(i=>i.id===id);
+  if(idx>-1){
+    futuros[idx]={...futuros[idx],status:novoStatus};
+    if(novoStatus==='recebido') showToast('✅ Movido para Saldo Recebido!');
+    else showToast('⏳ Movido para Lançamentos Futuros!');
+  }
+  render();
+}
+function doDelRow(tipo,cartaoNome,id){if(cartaoNome)delCartaoItem(cartaoNome,mesSel,id);else delRow(mesSel,tipo,id);}
+function submitLanc(){
+  const desc=document.getElementById('f-desc')?.value;
+  const valor=document.getElementById('f-valor')?.value;
+  const data=document.getElementById('f-data')?.value||'';
+  if(!desc||!valor)return;
+  const tipo=formState.tipoFixo||formState.tipo||'despesa';
+  const mes=formState.mes||mesSel;
+  const cartao=formState.cartao||'XP';
+  const val=Number(valor.replace(',','.'));
+  if(isNaN(val)||val<=0)return;
+  const row={desc,valor:val,data};
+  closeModal();
+  if(tipo==='cartao') addCartaoItem(cartao,mes,row);
+  else if(tipo==='receita'){
+    if(formState.tipoFixo==='receita'){
+      let restante=val;const futuros=state.meses[mes].futuros;
+      for(let i=futuros.length-1;i>=0&&restante>0;i--){
+        if(futuros[i].valor<=restante){restante-=futuros[i].valor;futuros.splice(i,1);}
+        else{futuros[i].valor-=restante;restante=0;}
+      }
+    }
+    state.meses[mes].receitas.push({id:Date.now(),...row});render();return;
+  }
+  else if(tipo==='despesa') addRow(mes,'despesas',row);
+  else if(tipo==='futuro') addRow(mes,'futuros',row);
+  else if(tipo==='fixo') addRow(mes,'fixos',row);
+}
+function submitReserva(tipo){
+  const val=Number((document.getElementById('f-valor')?.value||'0').replace(',','.'));if(!val||isNaN(val))return;
+  const desc=document.getElementById('f-desc')?.value||'-';
+  const data=document.getElementById('f-data')?.value||'';
+  state.reserva.saldo+=(tipo==='entrada'?val:-val);
+  state.reserva.historico.unshift({id:Date.now(),tipo,desc,valor:val,data});
+  closeModal();render();
+}
+function submitAddUser(){
+  const nome=document.getElementById('f-nomeU')?.value;
+  const usuario=document.getElementById('f-userU')?.value;
+  const senha=document.getElementById('f-senhaU')?.value;
+  const role=document.getElementById('f-roleU')?.value||'Visualizador';
+  if(!nome||!usuario||!senha){showToast('Preencha todos os campos.');return;}
+  if(users.find(u=>u.usuario===usuario)){showToast('Usuário já em uso.');return;}
+  users.push({id:Date.now(),nome,usuario,senha,role,foto:null});
+  closeModal();showToast('Usuário adicionado!');render();
+}
+function submitSenha(){
+  const at=document.getElementById('f-senhaAt')?.value;
+  const n=document.getElementById('f-senhaN')?.value;
+  const con=document.getElementById('f-senhaCon')?.value;
+  if(at!==userAtual.senha){showToast('Senha atual incorreta.');return;}
+  if(!n||n.length<4){showToast('Mínimo 4 caracteres.');return;}
+  if(n!==con){showToast('Senhas não coincidem.');return;}
+  users=users.map(u=>u.id===userAtual.id?{...u,senha:n}:u);userAtual={...userAtual,senha:n};
+  closeModal();showToast('Senha alterada!');render();
+}
+function changeSenhaConf(){
+  const at=document.getElementById('cf-senhaAt')?.value;
+  const n=document.getElementById('cf-senhaN')?.value;
+  const con=document.getElementById('cf-senhaCon')?.value;
+  if(at!==userAtual.senha){showToast('Senha atual incorreta.');return;}
+  if(!n||n.length<4){showToast('Mínimo 4 caracteres.');return;}
+  if(n!==con){showToast('Senhas não coincidem.');return;}
+  users=users.map(u=>u.id===userAtual.id?{...u,senha:n}:u);userAtual={...userAtual,senha:n};
+  showToast('Senha alterada!');
+}
+function removeUser(id){if(!confirm('Remover este usuário?'))return;users=users.filter(u=>u.id!==id);if(userAtual.id===id){doLogout();return;}render();}
+function editUserNome(id){
+  const u=users.find(x=>x.id===id);if(!u)return;
+  openModal('editUser',{editUserId:id,editUserNomeAtual:u.nome});
+}
+function submitEditUserNome(){
+  const novoNome=document.getElementById('f-editNome')?.value?.trim();
+  const id=formState.editUserId;
+  if(!novoNome||!id)return;
+  users=users.map(x=>x.id===id?{...x,nome:novoNome}:x);
+  if(userAtual.id===id){userAtual={...userAtual,nome:novoNome};state.nome=novoNome;}
+  closeModal();showToast('Nome atualizado!');render();
+}
+function changeUserRole(id,role){users=users.map(u=>u.id===id?{...u,role}:u);if(userAtual.id===id)userAtual={...userAtual,role};showToast('Papel atualizado!');render();}
+function handleFoto(input){
+  const f=input.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=(ev)=>{state.foto=ev.target.result;userAtual={...userAtual,foto:ev.target.result};users=users.map(u=>u.id===userAtual.id?{...u,foto:ev.target.result}:u);render();};
+  r.readAsDataURL(f);
+}
+render();
+
+window.addEventListener('resize',()=>{
+  const activeEl=document.activeElement;const modalBox=document.getElementById('modal-box');
+  const modalFocused=modalBox&&modalBox.contains(activeEl)&&(activeEl.tagName==='INPUT'||activeEl.tagName==='SELECT'||activeEl.tagName==='TEXTAREA');
+  if(modalFocused)return;isMobile=window.innerWidth<700;render();
+});
+</script>
+</body>
+</html>
